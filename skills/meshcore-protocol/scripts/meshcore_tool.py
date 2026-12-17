@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stdlib CLI decoder for MeshCore packets, #hashtag channel secrets, and transport scope codes."""
+"""Stdlib CLI utility for MeshCore packets, #hashtag channels, scope codes, and UTF-8 message caps."""
 
 from __future__ import annotations
 
@@ -8,11 +8,14 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import struct
 import sys
 from typing import Any
 
 PUBLIC_CHANNEL_PSK = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")
+_DISALLOWED_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_MULTIPLE_SPACES = re.compile(r"[ \t]+")
 
 ROUTE_TYPES = {
     0x00: "TRANSPORT_FLOOD",
@@ -227,8 +230,50 @@ def derive_scope_code(region: str, payload_type: int, payload_hex: str) -> dict[
     }
 
 
+def check_message_length(text: str, max_bytes: int = 135) -> dict[str, Any]:
+    """Inspect UTF-8 byte length against MeshCore limits and split on word boundaries if needed."""
+    if max_bytes < 16 or max_bytes > 160:
+        raise ValueError("max_bytes must be between 16 and 160")
+    cleaned = _MULTIPLE_SPACES.sub(" ", _DISALLOWED_CHARS.sub("", text)).strip()
+    utf8_bytes = len(cleaned.encode("utf-8"))
+
+    chunks: list[str] = []
+    current: list[str] = []
+    cur_len = 0
+    for word in cleaned.split(" ") if cleaned else []:
+        wlen = len(word.encode("utf-8"))
+        sep = 1 if current else 0
+        if cur_len + sep + wlen <= max_bytes:
+            current.append(word)
+            cur_len += sep + wlen
+        else:
+            if current:
+                chunks.append(" ".join(current))
+                current, cur_len = [], 0
+            while len(word.encode("utf-8")) > max_bytes:
+                part = word.encode("utf-8")[:max_bytes].decode("utf-8", errors="ignore")
+                chunks.append(part)
+                word = word[len(part) :]
+            if word:
+                current.append(word)
+                cur_len = len(word.encode("utf-8"))
+    if current:
+        chunks.append(" ".join(current))
+
+    return {
+        "cleaned_text": cleaned,
+        "utf8_bytes": utf8_bytes,
+        "max_safe_channel_bytes": max_bytes,
+        "max_text_len_bytes": 160,
+        "fits_safe_cap": utf8_bytes <= max_bytes,
+        "fits_firmware_cap": utf8_bytes <= 160,
+        "chunk_count": len(chunks),
+        "chunks": chunks,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="MeshCore packet, channel, and scope helper")
+    parser = argparse.ArgumentParser(description="MeshCore packet, channel, scope, and message-length CLI")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_dec = sub.add_parser("decode", help="Decode a raw MeshCore wire packet hex string")
@@ -242,14 +287,20 @@ def main(argv: list[str] | None = None) -> int:
     p_sc.add_argument("payload_type", type=int, help="Numeric payload type (0..15)")
     p_sc.add_argument("payload_hex", help="Payload bytes as hex")
 
+    p_len = sub.add_parser("check-len", help="Check UTF-8 byte length and split on word boundaries")
+    p_len.add_argument("text", help="Outbound message text")
+    p_len.add_argument("--max-bytes", type=int, default=135, help="Safe byte cap (default 135)")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "decode":
             out = decode_packet(args.hex)
         elif args.command == "channel":
             out = derive_channel(args.name)
-        else:
+        elif args.command == "scope":
             out = derive_scope_code(args.region, args.payload_type, args.payload_hex)
+        else:
+            out = check_message_length(args.text, max_bytes=args.max_bytes)
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}), file=sys.stderr)
         return 1

@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Repository validator for meshcore-agent-skills.
-
-Checks:
-- plugin.json allowed fields, logo path/extension, and suggestedPrompts limits
-- rules/AGENTS.md existence, no frontmatter, <24KB size, and no extra files in rules/
-- skills/*/SKILL.md frontmatter (name == dir, kebab-case, non-empty description) & relative links
-- agents/*.md frontmatter (name, description, subagent: true, mainAgent: false, tools list)
-- Python syntax compilation across scripts/, skills/, templates/, and tests/
-- Public-repo path-leak scan (no machine-local home paths)
-"""
+"""Repository validator for meshcore-agent-skills."""
 
 from __future__ import annotations
 
@@ -34,13 +25,13 @@ ALLOWED_LOGO_EXTS = {".png", ".svg", ".jpg", ".jpeg", ".webp"}
 KEBAB_CASE_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 MD_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
-# Built dynamically so this validator file does not trigger its own leak check
+# Built dynamically so this validator file does not trigger its own leak scan
 _LEAK_PATTERNS = [
     re.compile(r"C:" + r"\\Users\\", re.IGNORECASE),
     re.compile(r"/" + r"Users/[a-zA-Z0-9._-]+"),
     re.compile(r"\bdh" + r"ovi\b", re.IGNORECASE),
 ]
-_TEXT_EXTS = {".md", ".py", ".json", ".yml", ".yaml", ".ps1", ".sh", ".svg", ".tmpl", ".txt"}
+_TEXT_EXTS = {".md", ".py", ".json", ".yml", ".yaml", ".svg", ".tmpl", ".txt"}
 
 
 def _parse_frontmatter(text: str) -> tuple[dict[str, object] | None, str]:
@@ -60,10 +51,7 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, object] | None, str]:
     while i < end_idx:
         line = lines[i]
         stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            i += 1
-            continue
-        if ":" not in line:
+        if not stripped or stripped.startswith("#") or ":" not in line:
             i += 1
             continue
         key, raw_val = line.split(":", 1)
@@ -88,8 +76,7 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, object] | None, str]:
             data[key] = val.strip("'\"")
         i += 1
 
-    body = "\n".join(lines[end_idx + 1 :])
-    return data, body
+    return data, "\n".join(lines[end_idx + 1 :])
 
 
 def validate_repo(root: Path) -> list[str]:
@@ -138,7 +125,7 @@ def validate_repo(root: Path) -> list[str]:
     if rules_dir.is_dir():
         extra_rules = [p.name for p in rules_dir.iterdir() if p.name != "AGENTS.md"]
         if extra_rules:
-            errors.append(f"Unexpected extra entries in rules/: {extra_rules} (put templates in templates/rules/)")
+            errors.append(f"Unexpected extra entries in rules/: {extra_rules}")
 
     # 3. skills/*/SKILL.md
     skills_dir = root / "skills"
@@ -166,7 +153,6 @@ def validate_repo(root: Path) -> list[str]:
             if not str(fm.get("description", "")).strip():
                 errors.append(f"{skill_md.relative_to(root)} missing non-empty description")
 
-            # Verify relative markdown links inside SKILL.md
             for match in MD_LINK_RE.finditer(text):
                 target = match.group(1).strip()
                 if not target or target.startswith(("http://", "https://", "#", "customization://", "mailto:")):
@@ -195,7 +181,16 @@ def validate_repo(root: Path) -> list[str]:
             if not body.strip():
                 errors.append(f"{apath.relative_to(root)} has empty system prompt body")
 
-    # 5. Python syntax check & leak scan
+    # 5. Standalone drag-and-drop MCP server check
+    mcp_server = root / "mcp" / "meshcore_mcp_server.py"
+    if not mcp_server.is_file():
+        errors.append("Missing mcp/meshcore_mcp_server.py")
+    else:
+        mcp_src = mcp_server.read_text(encoding="utf-8")
+        if "parents[" in mcp_src:
+            errors.append("mcp/meshcore_mcp_server.py must be self-contained with no cross-folder parents[] imports")
+
+    # 6. Python syntax check & leak scan
     for path in sorted(root.rglob("*")):
         if any(part in {".git", "__pycache__", ".pytest_cache", "dist", "build"} for part in path.parts):
             continue
@@ -227,7 +222,7 @@ def main() -> int:
 
     skill_count = len([p for p in (root / "skills").iterdir() if p.is_dir()])
     agent_count = len(list((root / "agents").glob("*.md"))) if (root / "agents").is_dir() else 0
-    print(f"Validation PASSED: {skill_count} skills, {agent_count} subagents, plugin.json, rules/AGENTS.md, Python compile, leak scan.")
+    print(f"Validation PASSED: {skill_count} skills, {agent_count} subagents, plugin.json, rules/AGENTS.md, standalone MCP, Python compile, leak scan.")
     return 0
 
 

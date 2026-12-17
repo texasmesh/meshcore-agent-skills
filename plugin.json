@@ -2,7 +2,7 @@
   "name": "meshcore-agent-skills",
   "displayName": "MeshCore Agent Skills",
   "version": "0.1.0",
-  "description": "Skills, rules, subagents, prompt templates, and protocol utilities for developing MeshCore firmware, Python/CLI bots, MQTT observers, and openHop Repeater plugins.",
+  "description": "Self-contained MeshCore skills, engineering rules, subagents, and protocol tools for firmware, Python/CLI bots, MQTT observers, and openHop Repeater plugins.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "TexasMesh",
@@ -13,6 +13,6 @@
   "suggestedPrompts": [
     "Decode a MeshCore packet hex string or audit my bot for radio and channel invariants",
     "Scaffold and verify a new openHop Repeater plugin with manifest Schema 1 and CSP-safe UI",
-    "Configure a MeshCore MQTT packet-capture observer or PlatformIO firmware build"
+    "Configure a MeshCore MQTT observer or PlatformIO firmware build"
   ]
 }

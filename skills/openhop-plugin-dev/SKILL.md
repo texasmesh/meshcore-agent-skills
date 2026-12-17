@@ -221,3 +221,8 @@ Upstream `PluginManifest` Schema 1 enforces strict top-level keys (unexpected ke
 4. **Build Semantic Web UI (`ui/`)**: CSP-compliant HTML/JS/CSS with JWT auth, runtime polling, `/api/companion/contacts` selector, and actionable host setup banners when a daemon is unreachable.
 5. **Verify & Test (`tests/` + `verify_plugin.py`)**: Manifest Schema 1 & defaults parity, CSP checks, config migration, isolated `site-packages` import test (with `PYTHONPATH` cleared), async event-loop yielding tests, and single-manifest `.whl` check.
 6. **Package & Publish**: Keep dependencies pure-Python, build wheel (`python -m build --wheel`), verify with `scripts/verify_plugin.py .`, and publish `catalogue_entry.json` with wheel URL and SHA-256 digest.
+
+### Dockerized openHop Host Notes
+- Inside Dockerized openHop Repeater deployments, host `openhop-plugin-manager` and `systemctl` commands do not exist.
+- After uploading a new wheel, restart **only the target plugin** from the openHop Web UI **Plugins** page (Stop → Start / Restart) rather than restarting the container.
+- If `pip install` rejects an uploaded wheel with `is not a supported wheel on this platform`, check for browser duplicate-download suffixes (such as `__1_.whl` or `(1).whl`) that violate PEP 427 wheel naming.

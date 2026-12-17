@@ -3,7 +3,7 @@
     "meshcore-tools": {
       "command": "python",
       "args": [
-        "/path/to/meshcore-agent-skills/templates/mcp/meshcore_mcp_server.py"
+        "/path/to/meshcore_mcp_server.py"
       ]
     }
   }
