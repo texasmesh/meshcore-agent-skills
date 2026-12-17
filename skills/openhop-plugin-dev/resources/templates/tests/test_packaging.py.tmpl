@@ -1,0 +1,145 @@
+"""Packaging, manifest, CSP, config migration, and isolated import tests."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+    tomllib = None
+
+from {{PACKAGE_SLUG}} import __version__
+from {{PACKAGE_SLUG}}.config import DEFAULT_CONFIG, load_settings
+from {{PACKAGE_SLUG}}.core.runtime_writer import RuntimeWriter
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ID_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+SEMVER_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.-]+)?$")
+ENTRYPOINT_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._+-]*$")
+ALLOWED_MANIFEST_KEYS = {
+    "schema",
+    "id",
+    "name",
+    "version",
+    "description",
+    "runtime",
+    "ui",
+    "config",
+}
+
+
+class TestOpenHopPluginPackaging(unittest.TestCase):
+    def test_manifest_schema_and_defaults_parity(self) -> None:
+        manifest_path = REPO_ROOT / "openhop-plugin.json"
+        defaults_path = REPO_ROOT / "config.default.json"
+        self.assertTrue(manifest_path.is_file(), "Missing openhop-plugin.json")
+        self.assertTrue(defaults_path.is_file(), "Missing config.default.json")
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        defaults = json.loads(defaults_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(manifest.get("schema"), 1)
+        plugin_id = manifest.get("id", "")
+        self.assertEqual(plugin_id, "{{PLUGIN_ID}}")
+        self.assertRegex(plugin_id, ID_PATTERN)
+        self.assertNotIn("..", plugin_id)
+        self.assertRegex(manifest.get("version", ""), SEMVER_PATTERN)
+        self.assertEqual(manifest.get("version"), __version__)
+        self.assertEqual(manifest.get("runtime"), {"type": "python", "entrypoint": "{{CLI_ENTRYPOINT}}"})
+        self.assertRegex("{{CLI_ENTRYPOINT}}", ENTRYPOINT_PATTERN)
+        self.assertEqual(manifest.get("ui"), {"type": "application", "entry": "ui/index.html"})
+        self.assertEqual(set(manifest.keys()) - ALLOWED_MANIFEST_KEYS, set())
+        self.assertEqual(manifest.get("config", {}).get("defaults"), defaults)
+        self.assertEqual(defaults, DEFAULT_CONFIG)
+
+        if tomllib is not None:
+            pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+            self.assertEqual(pyproject["project"]["version"], manifest["version"])
+            self.assertIn("{{CLI_ENTRYPOINT}}", pyproject["project"]["scripts"])
+
+    def test_ui_csp_compliance(self) -> None:
+        html_path = REPO_ROOT / "ui" / "index.html"
+        js_path = REPO_ROOT / "ui" / "app.js"
+        html_text = html_path.read_text(encoding="utf-8")
+        js_text = js_path.read_text(encoding="utf-8")
+
+        self.assertIsNone(
+            re.search(r"\bon[a-z]+\s*=", html_text, flags=re.IGNORECASE),
+            "Inline event handlers violate CSP",
+        )
+        self.assertIsNone(
+            re.search(r"\.(innerHTML|outerHTML)\s*=", js_text),
+            "innerHTML/outerHTML assignment violates CSP",
+        )
+
+    def test_config_data_dir_and_migration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp) / "plugin_data"
+            old_env = os.environ.get("OPENHOP_PLUGIN_DATA")
+            os.environ["OPENHOP_PLUGIN_DATA"] = str(data_dir)
+            try:
+                cfg_file = data_dir / "config.json"
+                data_dir.mkdir(parents=True, exist_ok=True)
+                cfg_file.write_text(
+                    json.dumps(
+                        {
+                            "core": {"poll_interval_seconds": 25},
+                            "_runtime": {"stale": True},
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+
+                loaded = load_settings()
+                self.assertEqual(loaded["core"]["poll_interval_seconds"], 25)
+                self.assertEqual(loaded["core"]["companion_port"], {{COMPANION_PORT}})
+
+                persisted = json.loads(cfg_file.read_text(encoding="utf-8"))
+                self.assertNotIn("_runtime", persisted)
+            finally:
+                if old_env is None:
+                    os.environ.pop("OPENHOP_PLUGIN_DATA", None)
+                else:
+                    os.environ["OPENHOP_PLUGIN_DATA"] = old_env
+
+    def test_runtime_writer_isolates_runtime_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            config_file = data_dir / "config.json"
+            config_file.write_text(json.dumps({"core": {"log_level": "INFO"}}), encoding="utf-8")
+
+            writer = RuntimeWriter(data_dir)
+            writer.write_runtime({"status": "running", "poll_count": 0})
+
+            runtime_data = json.loads((data_dir / "runtime.json").read_text(encoding="utf-8"))
+            config_data = json.loads(config_file.read_text(encoding="utf-8"))
+            self.assertEqual(runtime_data["poll_count"], 0)
+            self.assertNotIn("_runtime", config_data)
+
+    def test_packaged_imports_without_repo_root(self) -> None:
+        pkg_dir = REPO_ROOT / "{{PACKAGE_SLUG}}"
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copytree(pkg_dir, Path(tmp) / "{{PACKAGE_SLUG}}")
+            env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+            res = subprocess.run(
+                [sys.executable, "-c", "import {{PACKAGE_SLUG}}.main; print('IMPORT_OK')"],
+                cwd=tmp,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, f"Isolated import failed:\n{res.stderr}")
+            self.assertIn("IMPORT_OK", res.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

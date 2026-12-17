@@ -1,0 +1,123 @@
+"""Atomic runtime telemetry writer and command mailbox for {{PLUGIN_NAME}}."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger("{{PLUGIN_ID}}.runtime_writer")
+
+
+def write_atomic_json(filepath: Path, payload: dict[str, Any]) -> None:
+    """Write JSON atomically via a PID-tagged temp file and os.replace."""
+    target = Path(filepath)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = target.parent / f".{target.stem}.{os.getpid()}.tmp"
+    temp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    temp_path.replace(target)
+
+
+class RuntimeWriter:
+    """Publishes real-time telemetry exclusively to runtime.json."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = Path(data_dir)
+        self.runtime_file = self.data_dir / "runtime.json"
+
+    def write_runtime(self, payload: dict[str, Any]) -> None:
+        """Write payload atomically to data_dir/runtime.json."""
+        try:
+            write_atomic_json(self.runtime_file, payload)
+        except Exception as exc:
+            logger.error("Failed writing runtime.json: %s", exc)
+
+    async def run(
+        self,
+        payload_fn: Callable[[], dict[str, Any]],
+        stop_event: asyncio.Event,
+        interval: float = 3.0,
+    ) -> None:
+        """Periodically publish runtime telemetry until stop_event is set."""
+        while not stop_event.is_set():
+            try:
+                self.write_runtime(payload_fn())
+            except Exception as exc:
+                logger.error("Error in runtime publish loop: %s", exc)
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                pass
+
+
+class CommandMailbox:
+    """Idempotent REST-to-daemon command mailbox via config.json and runtime.json."""
+
+    def __init__(self, data_dir: Path, max_results: int = 20) -> None:
+        self.config_file = Path(data_dir) / "config.json"
+        self._processed_ids: deque[str] = deque(maxlen=200)
+        self._results: deque[dict[str, Any]] = deque(maxlen=max_results)
+
+    def extract_pending(self) -> list[dict[str, Any]]:
+        """Read unprocessed pending_commands from config.json and scrub them from disk."""
+        if not self.config_file.is_file():
+            return []
+
+        try:
+            raw = json.loads(self.config_file.read_text(encoding="utf-8"))
+        except Exception as exc:
+            logger.debug("Skipping pending_commands read: %s", exc)
+            return []
+
+        if not isinstance(raw, dict):
+            return []
+
+        pending = raw.get("pending_commands")
+        if not isinstance(pending, list) or not pending:
+            return []
+
+        unprocessed: list[dict[str, Any]] = []
+        for item in pending:
+            if not isinstance(item, dict):
+                continue
+            cmd_id = str(item.get("id") or "").strip()
+            if not cmd_id or cmd_id in self._processed_ids:
+                continue
+            self._processed_ids.append(cmd_id)
+            unprocessed.append(item)
+
+        raw.pop("pending_commands", None)
+        try:
+            write_atomic_json(self.config_file, raw)
+        except Exception as exc:
+            logger.error("Failed scrubbing pending_commands from config.json: %s", exc)
+
+        return unprocessed
+
+    def record_result(
+        self,
+        cmd_id: str,
+        ok: bool,
+        message: str = "",
+        timestamp: float | None = None,
+    ) -> None:
+        """Record a command outcome for inclusion in runtime.json."""
+        import time
+
+        self._results.append(
+            {
+                "id": cmd_id,
+                "ok": ok,
+                "message": message,
+                "timestamp": int(timestamp if timestamp is not None else time.time()),
+            }
+        )
+
+    @property
+    def results(self) -> list[dict[str, Any]]:
+        return list(self._results)

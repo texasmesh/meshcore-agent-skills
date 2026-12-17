@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "{{DIST_NAME}}"
+version = "{{VERSION}}"
+description = "{{DESCRIPTION}}"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+{{DEPENDENCIES_BLOCK}}
+
+[project.scripts]
+{{CLI_ENTRYPOINT}} = "{{PACKAGE_SLUG}}.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["{{PACKAGE_SLUG}}*"]
+
+[tool.setuptools.data-files]
+"share/openhop/plugins/{{PLUGIN_ID}}" = [
+    "openhop-plugin.json",
+    "config.default.json",
+]
+"share/openhop/plugins/{{PLUGIN_ID}}/ui" = [
+    "ui/index.html",
+    "ui/app.js",
+    "ui/styles.css",
+]

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{PLUGIN_NAME}} - openHop Plugin</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="plugin-container">
+    <header class="header">
+      <div class="title-row">
+        <h1>{{PLUGIN_NAME}}</h1>
+        <span class="badge badge-warning" id="status-badge">Connecting...</span>
+        <span class="badge badge-info" id="version-badge">v{{VERSION}}</span>
+      </div>
+      <p class="subtitle">{{DESCRIPTION}}</p>
+    </header>
+
+    <div id="notice-banner" class="notice hidden" role="status"></div>
+
+    <div class="grid">
+      <section class="card col-6">
+        <div class="card-header">
+          <h2>Runtime Status</h2>
+          <button type="button" class="btn btn-secondary" id="poll-now-btn">Poll Now</button>
+        </div>
+        <div class="info-table">
+          <div class="info-row">
+            <span class="label">Plugin ID</span>
+            <span class="value" id="plugin-id-val">{{PLUGIN_ID}}</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Companion</span>
+            <span class="value" id="companion-val">--</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Poll Count</span>
+            <span class="value" id="poll-count-val">0</span>
+          </div>
+          <div class="info-row">
+            <span class="label">Last Updated</span>
+            <span class="value" id="updated-at-val">--</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card col-6">
+        <div class="card-header">
+          <h2>Settings</h2>
+        </div>
+        <form id="settings-form" class="settings-form">
+          <label class="field">
+            <span>Companion Host</span>
+            <input type="text" id="companion-host" name="companion_host" required>
+          </label>
+          <label class="field">
+            <span>Companion Port</span>
+            <input type="number" id="companion-port" name="companion_port" min="1" max="65535" required>
+          </label>
+          <label class="field">
+            <span>Poll Interval (seconds)</span>
+            <input type="number" id="poll-interval" name="poll_interval_seconds" min="1" required>
+          </label>
+          <label class="field">
+            <span>Log Level</span>
+            <select id="log-level" name="log_level">
+              <option value="DEBUG">DEBUG</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="save-settings-btn">Save &amp; Restart</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card col-12">
+        <div class="card-header">
+          <h2>Recent Command Results</h2>
+        </div>
+        <ul class="result-list" id="cmd-results-list"></ul>
+      </section>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

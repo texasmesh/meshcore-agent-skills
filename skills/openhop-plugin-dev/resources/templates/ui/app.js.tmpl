@@ -1,0 +1,250 @@
+const PLUGIN_ID = "{{PLUGIN_ID}}";
+
+let latestConfig = null;
+
+function getJwtToken() {
+  try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const queryToken = urlParams.get("token");
+    if (queryToken) {
+      window.localStorage.setItem("pymc_jwt_token", queryToken);
+      return queryToken;
+    }
+    return (
+      window.localStorage.getItem("pymc_jwt_token") ||
+      window.localStorage.getItem("token") ||
+      window.sessionStorage.getItem("pymc_jwt_token") ||
+      window.parent?.localStorage?.getItem("pymc_jwt_token") ||
+      ""
+    );
+  } catch (_) {
+    return "";
+  }
+}
+
+async function apiFetch(url, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("Accept", "application/json");
+  const token = getJwtToken();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await fetch(url, { ...options, headers, cache: "no-store" });
+  if (response.status === 401) {
+    showNotice("Authentication required or openHop session expired.", "error");
+  }
+  return response;
+}
+
+function showNotice(message, kind = "info") {
+  const banner = document.getElementById("notice-banner");
+  if (!banner) return;
+  banner.textContent = message;
+  banner.className = `notice notice-${kind}`;
+}
+
+function formatEpoch(epochSeconds) {
+  if (epochSeconds === null || epochSeconds === undefined) return "--";
+  const date = new Date(Number(epochSeconds) * 1000);
+  return Number.isNaN(date.getTime()) ? "--" : date.toLocaleTimeString();
+}
+
+async function fetchPluginTelemetry() {
+  try {
+    const res = await apiFetch(`/api/plugins/runtime?id=${encodeURIComponent(PLUGIN_ID)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const rt = data?.runtime && typeof data.runtime === "object" ? data.runtime : data;
+      if (data?.exists !== false && rt && typeof rt === "object" && Object.keys(rt).length > 0) {
+        return rt;
+      }
+    }
+  } catch (_) {}
+
+  try {
+    const res = await apiFetch(`/api/plugins/settings?id=${encodeURIComponent(PLUGIN_ID)}`);
+    if (res.ok) {
+      const data = await res.json();
+      return data?.config?._runtime || data?.saved?._runtime || null;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function renderTelemetry(payload) {
+  const statusBadge = document.getElementById("status-badge");
+  const versionBadge = document.getElementById("version-badge");
+  const companionVal = document.getElementById("companion-val");
+  const pollCountVal = document.getElementById("poll-count-val");
+  const updatedAtVal = document.getElementById("updated-at-val");
+  const resultsList = document.getElementById("cmd-results-list");
+
+  if (!payload) {
+    statusBadge.textContent = "Service Idle";
+    statusBadge.className = "badge badge-warning";
+    return;
+  }
+
+  const running = payload.status === "running";
+  statusBadge.textContent = running ? "Running" : String(payload.status || "Unknown");
+  statusBadge.className = running ? "badge badge-success" : "badge badge-warning";
+
+  if (payload.version) {
+    versionBadge.textContent = `v${payload.version}`;
+  }
+
+  if (payload.companion_host !== undefined && payload.companion_port !== undefined) {
+    companionVal.textContent = `${payload.companion_host}:${payload.companion_port}`;
+  }
+
+  if (payload.poll_count !== null && payload.poll_count !== undefined) {
+    pollCountVal.textContent = String(payload.poll_count);
+  }
+
+  updatedAtVal.textContent = formatEpoch(payload.updated_at);
+
+  resultsList.replaceChildren();
+  const results = Array.isArray(payload.cmd_results) ? payload.cmd_results : [];
+  if (results.length === 0) {
+    const emptyItem = document.createElement("li");
+    emptyItem.textContent = "No commands dispatched yet.";
+    resultsList.appendChild(emptyItem);
+    return;
+  }
+
+  for (const item of results.slice().reverse()) {
+    const li = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = `${item.id || "cmd"} — ${item.message || (item.ok ? "OK" : "Failed")}`;
+
+    const badge = document.createElement("span");
+    badge.className = item.ok ? "badge badge-success" : "badge badge-warning";
+    badge.textContent = item.ok ? "OK" : "ERR";
+
+    li.appendChild(label);
+    li.appendChild(badge);
+    resultsList.appendChild(li);
+  }
+}
+
+async function loadSettingsForm() {
+  try {
+    const res = await apiFetch(`/api/plugins/settings?id=${encodeURIComponent(PLUGIN_ID)}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const cfg = data?.saved || data?.config || {};
+    latestConfig = cfg;
+
+    const core = cfg.core || {};
+    if (core.companion_host !== undefined) {
+      document.getElementById("companion-host").value = String(core.companion_host);
+    }
+    if (core.companion_port !== null && core.companion_port !== undefined) {
+      document.getElementById("companion-port").value = String(core.companion_port);
+    }
+    if (core.poll_interval_seconds !== null && core.poll_interval_seconds !== undefined) {
+      document.getElementById("poll-interval").value = String(core.poll_interval_seconds);
+    }
+    if (core.log_level) {
+      document.getElementById("log-level").value = String(core.log_level);
+    }
+  } catch (err) {
+    console.debug("Failed loading settings:", err);
+  }
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const cfg = structuredClone(latestConfig || { core: {}, modules: {} });
+  delete cfg._runtime;
+  delete cfg.pending_commands;
+  cfg.core = cfg.core || {};
+
+  cfg.core.companion_host = document.getElementById("companion-host").value.trim() || "127.0.0.1";
+  cfg.core.companion_port = Number(document.getElementById("companion-port").value) || {{COMPANION_PORT}};
+  cfg.core.poll_interval_seconds = Math.max(1, Number(document.getElementById("poll-interval").value) || 10);
+  cfg.core.log_level = document.getElementById("log-level").value || "INFO";
+
+  const res = await apiFetch("/api/plugins/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: PLUGIN_ID, config: cfg, restart: true }),
+  });
+
+  if (res.ok) {
+    latestConfig = cfg;
+    showNotice("Settings saved. Plugin restarting...", "success");
+  } else {
+    showNotice(`Failed saving settings (HTTP ${res.status}).`, "error");
+  }
+}
+
+async function pollCommandResult(cmdId, timeoutMs = 10000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    try {
+      const payload = await fetchPluginTelemetry();
+      const cmdResults = Array.isArray(payload?.cmd_results) ? payload.cmd_results : null;
+      if (cmdResults) {
+        const match = cmdResults.find((item) => item && item.id === cmdId);
+        if (match) return match;
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+async function dispatchMailboxCommand(type) {
+  const resGet = await apiFetch(`/api/plugins/settings?id=${encodeURIComponent(PLUGIN_ID)}`);
+  if (!resGet.ok) {
+    showNotice("Unable to read current settings for command dispatch.", "error");
+    return;
+  }
+  const data = await resGet.json();
+  const cfg = structuredClone(data?.saved || data?.config || { core: {}, modules: {} });
+  delete cfg._runtime;
+
+  const existing = Array.isArray(cfg.pending_commands) ? cfg.pending_commands.slice(-9) : [];
+  const cmdId = `cmd_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  cfg.pending_commands = [
+    ...existing,
+    { id: cmdId, type, timestamp: Math.floor(Date.now() / 1000) },
+  ];
+
+  const resPost = await apiFetch("/api/plugins/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: PLUGIN_ID, config: cfg, restart: false }),
+  });
+
+  if (!resPost.ok) {
+    showNotice(`Command dispatch failed (HTTP ${resPost.status}).`, "error");
+    return;
+  }
+
+  showNotice(`Dispatched '${type}' (${cmdId})...`, "info");
+  const result = await pollCommandResult(cmdId, 10000);
+  if (result) {
+    showNotice(result.message || (result.ok ? `'${type}' completed.` : `'${type}' failed.`), result.ok ? "success" : "error");
+    await refreshTelemetry();
+  } else {
+    showNotice(`Command '${type}' queued, but daemon did not report back within 10s.`, "error");
+  }
+}
+
+async function refreshTelemetry() {
+  const payload = await fetchPluginTelemetry();
+  renderTelemetry(payload);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("settings-form").addEventListener("submit", saveSettings);
+  document.getElementById("poll-now-btn").addEventListener("click", () => {
+    dispatchMailboxCommand("poll_now");
+  });
+
+  loadSettingsForm();
+  refreshTelemetry();
+  window.setInterval(refreshTelemetry, 3000);
+});

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <!-- Outer hexagonal mesh boundary (~10% margin) -->
+  <polygon
+    points="128,28 214,78 214,178 128,228 42,178 42,78"
+    stroke="#0ea5e9"
+    stroke-width="10"
+    stroke-linejoin="round"
+    fill="#0f172a"
+    fill-opacity="0.12"
+  />
+  <!-- Mesh edges connecting outer nodes to center -->
+  <g stroke="#14b8a6" stroke-width="6" stroke-linecap="round">
+    <line x1="128" y1="68" x2="128" y2="128" />
+    <line x1="180" y1="98" x2="128" y2="128" />
+    <line x1="180" y1="158" x2="128" y2="128" />
+    <line x1="128" y1="188" x2="128" y2="128" />
+    <line x1="76" y1="158" x2="128" y2="128" />
+    <line x1="76" y1="98" x2="128" y2="128" />
+  </g>
+  <!-- LoRa signal arcs around center node -->
+  <path
+    d="M 100 100 A 40 40 0 0 1 156 100"
+    stroke="#38bdf8"
+    stroke-width="5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 156 156 A 40 40 0 0 1 100 156"
+    stroke="#38bdf8"
+    stroke-width="5"
+    stroke-linecap="round"
+  />
+  <!-- Outer repeater vertices -->
+  <g fill="#0ea5e9" stroke="#e0f2fe" stroke-width="3">
+    <circle cx="128" cy="68" r="10" />
+    <circle cx="180" cy="98" r="10" />
+    <circle cx="180" cy="158" r="10" />
+    <circle cx="128" cy="188" r="10" />
+    <circle cx="76" cy="158" r="10" />
+    <circle cx="76" cy="98" r="10" />
+  </g>
+  <!-- Core center node -->
+  <circle cx="128" cy="128" r="16" fill="#14b8a6" stroke="#f0fdfa" stroke-width="4" />
+</svg>

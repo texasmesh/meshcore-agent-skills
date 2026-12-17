@@ -1,0 +1,29 @@
+# {{PLUGIN_NAME}}
+
+{{DESCRIPTION}}
+
+- **Plugin ID:** `{{PLUGIN_ID}}`
+- **Package:** `{{PACKAGE_SLUG}}`
+- **CLI Entrypoint:** `{{CLI_ENTRYPOINT}}`
+
+## Local Development
+
+```bash
+pip install -e .
+OPENHOP_PLUGIN_DATA=./data {{CLI_ENTRYPOINT}}
+```
+
+When `OPENHOP_PLUGIN_DATA` is unset, the plugin stores `config.json` and `runtime.json` in `./data`. In production, `openhop-plugin-manager` sets `OPENHOP_PLUGIN_DATA=/var/lib/openhop_repeater/plugins/{{PLUGIN_ID}}/data`.
+
+## Running Tests
+
+```bash
+python -m unittest discover -s tests -p "test_*.py" -v
+```
+
+## Building & Installing the Wheel
+
+```bash
+python -m build --wheel
+openhop-plugin-manager install dist/{{PACKAGE_SLUG}}-{{VERSION}}-py3-none-any.whl
+```

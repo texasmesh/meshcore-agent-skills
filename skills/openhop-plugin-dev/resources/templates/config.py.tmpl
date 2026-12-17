@@ -1,0 +1,112 @@
+"""Configuration loading, validation, and migration for {{PLUGIN_NAME}}."""
+
+from __future__ import annotations
+
+import copy
+import os
+import socket
+import struct
+from pathlib import Path
+from typing import Any
+
+from .core.runtime_writer import write_atomic_json
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "core": {
+        "companion_host": "127.0.0.1",
+        "companion_port": {{COMPANION_PORT}},
+        "poll_interval_seconds": 10,
+        "log_level": "INFO",
+    },
+    "modules": {},
+}
+
+
+def resolve_data_dir() -> Path:
+    """Return the plugin data directory from OPENHOP_PLUGIN_DATA or ./data."""
+    env_dir = os.environ.get("OPENHOP_PLUGIN_DATA", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    return Path.cwd() / "data"
+
+
+def deep_merge(defaults: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge overrides onto a copy of defaults."""
+    merged = copy.deepcopy(defaults)
+    for key, value in overrides.items():
+        if (
+            key in merged
+            and isinstance(merged[key], dict)
+            and isinstance(value, dict)
+        ):
+            merged[key] = deep_merge(merged[key], value)
+        else:
+            merged[key] = copy.deepcopy(value)
+    return merged
+
+
+def migrate_raw_config(raw: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Strip legacy keys from persisted config.json and report if changed."""
+    cleaned = copy.deepcopy(raw) if isinstance(raw, dict) else {}
+    changed = False
+
+    if "_runtime" in cleaned:
+        cleaned.pop("_runtime", None)
+        changed = True
+
+    return cleaned, changed
+
+
+def load_settings(data_dir: Path | None = None) -> dict[str, Any]:
+    """Load, migrate, and deep-merge plugin settings from data_dir/config.json."""
+    target_dir = Path(data_dir) if data_dir is not None else resolve_data_dir()
+    target_dir.mkdir(parents=True, exist_ok=True)
+    config_path = target_dir / "config.json"
+
+    if not config_path.is_file():
+        initial = copy.deepcopy(DEFAULT_CONFIG)
+        write_atomic_json(config_path, initial)
+        return initial
+
+    import json
+
+    raw = json.loads(config_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raw = {}
+
+    cleaned, changed = migrate_raw_config(raw)
+    merged = deep_merge(DEFAULT_CONFIG, cleaned)
+
+    if changed:
+        write_atomic_json(config_path, cleaned)
+
+    return merged
+
+
+def save_settings(data_dir: Path, config: dict[str, Any]) -> None:
+    """Persist sanitized configuration atomically to data_dir/config.json."""
+    sanitized = copy.deepcopy(config)
+    sanitized.pop("_runtime", None)
+    sanitized.pop("pending_commands", None)
+    write_atomic_json(Path(data_dir) / "config.json", sanitized)
+
+
+def get_host_candidates(primary_host: str = "127.0.0.1") -> list[str]:
+    """Return ordered host candidates including Docker bridge gateways."""
+    hosts = [primary_host]
+    if primary_host in ("127.0.0.1", "localhost"):
+        try:
+            route_path = Path("/proc/net/route")
+            if route_path.is_file():
+                for line in route_path.read_text(encoding="utf-8").splitlines()[1:]:
+                    fields = line.strip().split()
+                    if len(fields) >= 3 and fields[1] == "00000000":
+                        gw_ip = socket.inet_ntoa(struct.pack("<L", int(fields[2], 16)))
+                        if gw_ip not in hosts and gw_ip != "0.0.0.0":
+                            hosts.append(gw_ip)
+        except Exception:
+            pass
+        for cand in ("172.17.0.1", "host.docker.internal"):
+            if cand not in hosts:
+                hosts.append(cand)
+    return hosts

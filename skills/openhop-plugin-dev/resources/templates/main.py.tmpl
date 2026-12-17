@@ -1,0 +1,125 @@
+"""Service entrypoint for {{PLUGIN_NAME}} ({{PLUGIN_ID}})."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import signal
+import time
+from typing import Any
+
+from . import __version__
+from .config import load_settings, resolve_data_dir
+from .core.runtime_writer import CommandMailbox, RuntimeWriter
+
+PLUGIN_ID = "{{PLUGIN_ID}}"
+logger = logging.getLogger(PLUGIN_ID)
+
+
+def _configure_logging(level_name: str) -> None:
+    level = getattr(logging, str(level_name).upper(), logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+
+async def run_service() -> None:
+    """Run the plugin polling loop, command mailbox, and runtime publisher."""
+    data_dir = resolve_data_dir()
+    settings = load_settings(data_dir)
+    core_cfg = settings.get("core", {})
+    _configure_logging(core_cfg.get("log_level", "INFO"))
+
+    poll_interval = max(1, int(core_cfg.get("poll_interval_seconds", 10)))
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def _sig_handler(*_: object) -> None:
+        stop_event.set()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except NotImplementedError:
+            # Windows event loops do not support add_signal_handler.
+            signal.signal(sig, _sig_handler)
+
+    writer = RuntimeWriter(data_dir)
+    mailbox = CommandMailbox(data_dir)
+    state: dict[str, Any] = {
+        "plugin_id": PLUGIN_ID,
+        "version": __version__,
+        "status": "running",
+        "companion_host": core_cfg.get("companion_host", "127.0.0.1"),
+        "companion_port": core_cfg.get("companion_port", {{COMPANION_PORT}}),
+        "poll_count": 0,
+        "last_poll_at": None,
+        "updated_at": int(time.time()),
+        "cmd_results": [],
+    }
+
+    def build_runtime_payload() -> dict[str, Any]:
+        return {
+            **state,
+            "updated_at": int(time.time()),
+            "cmd_results": mailbox.results,
+        }
+
+    async def execute_poll() -> None:
+        # TODO: Replace with plugin-specific polling / hardware / MeshCore logic.
+        state["poll_count"] += 1
+        state["last_poll_at"] = int(time.time())
+        writer.write_runtime(build_runtime_payload())
+
+    async def mailbox_loop() -> None:
+        while not stop_event.is_set():
+            for cmd in mailbox.extract_pending():
+                cmd_id = str(cmd.get("id", ""))
+                cmd_type = str(cmd.get("type", ""))
+                if cmd_type == "poll_now":
+                    await execute_poll()
+                    mailbox.record_result(cmd_id, True, "Poll completed")
+                else:
+                    mailbox.record_result(cmd_id, False, f"Unknown command: {cmd_type}")
+                writer.write_runtime(build_runtime_payload())
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=0.5)
+            except asyncio.TimeoutError:
+                pass
+
+    async def poll_loop() -> None:
+        while not stop_event.is_set():
+            await execute_poll()
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=float(poll_interval))
+            except asyncio.TimeoutError:
+                pass
+
+    logger.info("Starting %s v%s (data_dir=%s)", PLUGIN_ID, __version__, data_dir)
+    writer_task = asyncio.create_task(writer.run(build_runtime_payload, stop_event, interval=3.0))
+    mailbox_task = asyncio.create_task(mailbox_loop())
+    poll_task = asyncio.create_task(poll_loop())
+
+    try:
+        await stop_event.wait()
+    finally:
+        stop_event.set()
+        for task in (poll_task, mailbox_task, writer_task):
+            task.cancel()
+        await asyncio.gather(poll_task, mailbox_task, writer_task, return_exceptions=True)
+        state["status"] = "stopped"
+        writer.write_runtime(build_runtime_payload())
+        logger.info("Stopped %s cleanly.", PLUGIN_ID)
+
+
+def main() -> None:
+    """CLI entrypoint referenced by pyproject.toml and openhop-plugin.json."""
+    try:
+        asyncio.run(run_service())
+    except (KeyboardInterrupt, SystemExit):
+        logger.info("Service halted cleanly.")
+
+
+if __name__ == "__main__":
+    main()

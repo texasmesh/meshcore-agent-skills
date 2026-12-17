@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "{{PLUGIN_ID}}",
+  "name": "{{PLUGIN_NAME}}",
+  "version": "{{VERSION}}",
+  "description": "{{DESCRIPTION}}",
+  "runtime": {
+    "type": "python",
+    "entrypoint": "{{CLI_ENTRYPOINT}}"
+  },
+  "ui": {
+    "type": "application",
+    "entry": "ui/index.html"
+  },
+  "config": {
+    "defaults": {
+      "core": {
+        "companion_host": "127.0.0.1",
+        "companion_port": {{COMPANION_PORT}},
+        "poll_interval_seconds": 10,
+        "log_level": "INFO"
+      },
+      "modules": {}
+    }
+  }
+}
