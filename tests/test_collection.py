@@ -193,7 +193,9 @@ class InstallerTests(unittest.TestCase):
             )
             self.assertTrue(any("COPIED" in line for line in installed))
             self.assertTrue((dest / ".agents" / "skills" / "meshcore-protocol" / "SKILL.md").is_file())
-            self.assertTrue((dest / ".agents" / "skills" / "meshcore-mqtt-broker-dev" / "SKILL.md").is_file())
+            self.assertTrue((dest / ".agents" / "skills" / "meshcore-mqtt" / "SKILL.md").is_file())
+            self.assertTrue((dest / ".agents" / "skills" / "meshcore-mqtt" / "references" / "observer-and-packet-capture.md").is_file())
+            self.assertTrue((dest / ".agents" / "skills" / "meshcore-mqtt" / "references" / "protocol-and-auth.md").is_file())
             self.assertTrue((dest / ".agents" / "skills" / "openhop-plugin-dev" / "SKILL.md").is_file())
 
             removed = install_mod.run_install(
