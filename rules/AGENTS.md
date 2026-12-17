@@ -17,6 +17,7 @@ Apply these invariants whenever reading, writing, or reviewing MeshCore code, bo
 |---|---|
 | Wire packet format, crypto, `#hashtag` keys, Companion binary frames | `skills/meshcore-protocol/SKILL.md` |
 | `meshcore` Python SDK, `meshcore-cli` (`meshcli`), Serial/TCP/BLE bots | `skills/meshcore-python-cli/SKILL.md` |
-| `meshcore-packet-capture`, `meshcore-mqtt-broker`, Ed25519 JWTs, MQTT schemas | `skills/meshcore-mqtt/SKILL.md` |
+| `meshcore-packet-capture`, observer topics, JSON schemas, Ed25519 JWTs | `skills/meshcore-mqtt/SKILL.md` |
+| Building, maintaining, peering, or triaging MeshCore MQTT brokers (`meshcore-mqtt-broker`) | `skills/meshcore-mqtt-broker-dev/SKILL.md` |
 | MeshCore C++ firmware, PlatformIO environments, boards, flashing, tests | `skills/meshcore-firmware-dev/SKILL.md` |
 | openHop Repeater plugins, `OPENHOP_PLUGIN_DATA`, manifest Schema 1, CSP UI | `skills/openhop-plugin-dev/SKILL.md` |

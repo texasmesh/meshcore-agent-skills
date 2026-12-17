@@ -35,13 +35,14 @@ npx skills add texasmesh/meshcore-agent-skills
 
 ## Contents
 
-### Skills (`skills/`) — 5 Self-Contained Bundles
+### Skills (`skills/`) — 6 Self-Contained Bundles
 
 | Skill | What It Covers | Bundled Files |
 |---|---|---|
 | [`meshcore-protocol`](./skills/meshcore-protocol/SKILL.md) | Wire packet format, packed `path_len`, transport codes, Ed25519/AES/HMAC crypto, `#hashtag` keys, Companion framing | [`companion-binary-protocol.md`](./skills/meshcore-protocol/references/companion-binary-protocol.md), [`meshcore_tool.py`](./skills/meshcore-protocol/scripts/meshcore_tool.py) |
 | [`meshcore-python-cli`](./skills/meshcore-python-cli/SKILL.md) | `meshcore` Python SDK, `meshcore-cli` (`meshcli`), Serial/TCP/BLE bots, additive channels, 135B clamping, UTC scheduling | [`minimal_bot.py`](./skills/meshcore-python-cli/examples/minimal_bot.py) |
-| [`meshcore-mqtt`](./skills/meshcore-mqtt/SKILL.md) | `meshcore-packet-capture` & `meshcore-mqtt-broker`, topics, JSON schemas, Ed25519 JWT auth, LWT/IATA pitfalls | [`verify_jwt.py`](./skills/meshcore-mqtt/scripts/verify_jwt.py) |
+| [`meshcore-mqtt`](./skills/meshcore-mqtt/SKILL.md) | `meshcore-packet-capture` observers, topics, JSON schemas, Ed25519 JWT auth, presets, and LWT/IATA pitfalls | [`verify_jwt.py`](./skills/meshcore-mqtt/scripts/verify_jwt.py) |
+| [`meshcore-mqtt-broker-dev`](./skills/meshcore-mqtt-broker-dev/SKILL.md) | Full MeshCore MQTT broker blueprint, `meshcore-mqtt-broker` maintenance, peering, `$SYS` telemetry, abuse detection, Docker/Portainer triage | `references/` (5 architectural specs) |
 | [`meshcore-firmware-dev`](./skills/meshcore-firmware-dev/SKILL.md) | MeshCore C++ PlatformIO targets, 6 firmware roles, board families, flashing/OTA, GoogleTest, `.clang-format` | — |
 | [`openhop-plugin-dev`](./skills/openhop-plugin-dev/SKILL.md) | openHop Repeater plugin scaffolder, verifier, manifest Schema 1, `OPENHOP_PLUGIN_DATA`, CSP-safe UIs, Docker notes | `scripts/`, `references/`, `resources/templates/` |
 

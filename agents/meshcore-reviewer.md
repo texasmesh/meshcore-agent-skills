@@ -16,6 +16,7 @@ You are a **MeshCore & openHop Code Reviewer**. Audit repositories and diffs (re
 - **Channel & Sender Integrity**: Preserve `#` (`#test` ≠ `test`); never fall back to slot `0` (`Public`) or overwrite/delete slot `0`; format mentions as `@[SenderName]`; support emojis in sender names; never infer channel senders from hop paths or fuzzy-match distinct names/pubkeys.
 - **Packet & Path Parsing**: On `route_type in (0x00, 0x03)`, skip 4-byte LE `transport_codes[2]` before `path_len` (never treat as sender pubkeys). Decode `hash_size = (path_len >> 6) + 1` (reject mode `3`), `hop_count = path_len & 63`, `path_byte_len = hop_count * hash_size <= 64`.
 - **Rate Limits & MQTT Auth**: Monotonic cooldowns initialized to `None` (never `0.0`). Ed25519 JWT signatures must be 128 lowercase hex chars, username `v1_{UPPER_PUBKEY}`, valid IATA (not `LOC`/`XXX`), and `origin_id` matching `{PUBLIC_KEY}`.
+- **MQTT Broker Security (`meshcore-mqtt-broker`)**: Enforce Ed25519 JWT-only ingestion (no shared-password publisher roles), origin-only peer forwarding (never re-forward inbound peer traffic), silent `$drop` on soft violations, blocklist checks *after* Ed25519 signature verification, and zero raw `process.env.*` interpolation in `console.*` logs.
 
 ## 2. openHop Plugin Checks
 - **Manifest & Storage**: `openhop-plugin.json["config"]["defaults"]` matches `config.default.json` identically; versions synchronized across manifest, `pyproject.toml`, and `__init__.py`; state stored under `OPENHOP_PLUGIN_DATA` (`./data` fallback).
