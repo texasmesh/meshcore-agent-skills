@@ -1,10 +1,10 @@
 # meshcore-agent-skills
 
-A clean, self-contained collection of **skills, engineering rules, subagents, and a standalone MCP server** for developing MeshCore firmware, Python/CLI bots, MQTT observers, and openHop Repeater plugins.
+A clean, self-contained collection of **skills, engineering rules, subagents, and a standalone MCP server** for developing MeshCore firmware, Python/CLI bots, MQTT observers/brokers, and openHop Repeater plugins.
 
 Every folder is **drag-and-drop ready**:
 - Drop the **entire repo** as a native **Antigravity plugin** (`plugin.json`, `rules/`, `agents/`, `skills/`).
-- Or drag-and-drop any individual **`skills/<name>/`** folder, **`rules/AGENTS.md`**, **`agents/*.md`**, or **`mcp/meshcore_mcp_server.py`** directly into your agent or project.
+- Or drag-and-drop any individual **`skills/<name>/`** folder, **`rules/AGENTS.md`**, **`agents/*.md`**, or **`mcp/meshcore_mcp_server.py`** directly into Antigravity, Cline, Claude Code, Codex, Gemini CLI, or Cursor.
 
 ---
 
@@ -13,19 +13,12 @@ Every folder is **drag-and-drop ready**:
 | What You're Dropping | Where to Copy / Drag It | Works With |
 |---|---|---|
 | Whole repo folder (`meshcore-agent-skills/`) | `~/.gemini/config/plugins/meshcore-agent-skills/` | Antigravity (full plugin: skills + rules + subagents) |
-| Any `skills/<name>/` folder | `~/.gemini/config/skills/`, `~/.claude/skills/`, `~/.codex/skills/`, `~/.gemini/skills/`, `~/.cursor/skills/`, or `<repo>/.agents/skills/` | Antigravity, Claude Code, Codex, Gemini CLI, Cursor |
-| `rules/AGENTS.md` | `<your-meshcore-repo>/AGENTS.md` | Any agent reading project `AGENTS.md` |
+| Any `skills/<name>/` folder | `~/.gemini/config/skills/`, `~/.cline/skills/` (or `<repo>/.cline/skills/`), `~/.claude/skills/`, `~/.codex/skills/`, `~/.gemini/skills/`, `~/.cursor/skills/`, or `<repo>/.agents/skills/` | Antigravity, Cline, Claude Code, Codex, Gemini CLI, Cursor |
+| `rules/AGENTS.md` | `<your-meshcore-repo>/AGENTS.md` or `<repo>/.clinerules` | Antigravity, Cline, Codex, and any `AGENTS.md`-aware agent |
 | `agents/*.md` | `~/.claude/agents/` or plugin `agents/` | Antigravity, Claude Code |
-| `mcp/meshcore_mcp_server.py` | Anywhere on disk + `mcp_config.json` / `.mcp.json` | Antigravity, Claude Code, Cursor, Codex |
+| `mcp/meshcore_mcp_server.py` | Anywhere on disk + `mcp_config.json` / `.mcp.json` | Antigravity, Cline, Claude Code, Cursor, Codex |
 
-### Optional 1-Command Sync
-
-```bash
-python scripts/install.py --target antigravity-plugin
-# Other targets: antigravity-skills | claude | codex | gemini-cli | cursor | project | all
-```
-
-Or via `skills` CLI:
+Or install skills via the `skills` CLI:
 
 ```bash
 npx skills add texasmesh/meshcore-agent-skills
@@ -48,13 +41,13 @@ npx skills add texasmesh/meshcore-agent-skills
 ### Rules, Subagents & Standalone MCP
 
 - [`rules/AGENTS.md`](./rules/AGENTS.md) — Concise always-on MeshCore invariants and skill routing table.
-- [`agents/meshcore-reviewer.md`](./agents/meshcore-reviewer.md) — Read-only reviewer for MeshCore protocol, bots, MQTT JWTs, and openHop plugins.
+- [`agents/meshcore-reviewer.md`](./agents/meshcore-reviewer.md) — Read-only reviewer for MeshCore protocol, bots, MQTT JWTs/brokers, and openHop plugins.
 - [`agents/meshcore-firmware-builder.md`](./agents/meshcore-firmware-builder.md) — PlatformIO build and native GoogleTest runner (`pio test -e native -e native_kiss_modem -vv`).
 - [`mcp/meshcore_mcp_server.py`](./mcp/meshcore_mcp_server.py) — Zero-dependency standalone stdio MCP server (`meshcore_decode_packet`, `meshcore_derive_hash_channel`, `meshcore_check_message_length`) + [`mcp_config.example.json`](./mcp/mcp_config.example.json).
 
 ---
 
-## Helper CLI Examples
+## Bundled Skill CLI Examples
 
 ```bash
 python skills/meshcore-protocol/scripts/meshcore_tool.py decode <raw_hex>
@@ -64,11 +57,4 @@ python skills/meshcore-protocol/scripts/meshcore_tool.py check-len "Your outboun
 python skills/meshcore-mqtt/scripts/verify_jwt.py --username v1_<UPPER_PUBKEY> "<jwt>"
 ```
 
-## Validation & Tests
-
-```bash
-python scripts/validate.py
-python -m unittest discover -s tests -v
-```
-
-CI runs both checks via [`.github/workflows/validate.yml`](./.github/workflows/validate.yml). Licensed under [MIT](./LICENSE).
+Licensed under [MIT](./LICENSE).
